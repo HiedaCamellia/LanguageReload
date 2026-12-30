@@ -1,6 +1,12 @@
 package org.hiedacamellia.languagereload.core.mixin;
 
-import com.google.common.collect.Lists;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import net.minecraft.client.resources.language.ClientLanguage;
+import org.hiedacamellia.languagereload.core.search.LanguageProfile;
+import org.hiedacamellia.languagereload.core.search.ReloadCoordinator;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.resources.language.LanguageInfo;
 import net.minecraft.client.resources.language.LanguageManager;
@@ -21,22 +27,43 @@ import java.util.*;
 @Mixin(LanguageManager.class)
 abstract class LanguageManagerMixin {
     @Shadow private Map<String, LanguageInfo> languages;
+    @Shadow public abstract String getSelected();
 
-    @Shadow public abstract LanguageInfo getLanguage(String code);
+    @WrapOperation(method = "onResourceManagerReload", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/resources/language/ClientLanguage;loadFrom(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/List;Z)Lnet/minecraft/client/resources/language/ClientLanguage;"))
+    private ClientLanguage collect(ResourceManager manager, List<String> codes, boolean rtl,
+                                   Operation<ClientLanguage> load, @Share("reload") LocalRef<ReloadCoordinator> reload) {
+        var profile = new LanguageProfile(getSelected(), ClientConfig.fallbacks);
+        var coordinator = ReloadCoordinator.begin(profile, ClientConfig.multilingualItemSearch);
+        reload.set(coordinator);
+        return coordinator.capture(() -> load.call(manager, codes, rtl));
+    }
+
+    // On 1.20.1 the search registry is a separate resource listener.
+    @Inject(method = "onResourceManagerReload", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/locale/Language;inject(Lnet/minecraft/locale/Language;)V", shift = At.Shift.AFTER))
+    private void publish(ResourceManager manager, CallbackInfo ci, @Share("reload") LocalRef<ReloadCoordinator> reload) {
+        if (reload.get() != null) reload.get().publish();
+    }
+
+    @Inject(method = "onResourceManagerReload", at = @At("RETURN"))
+    private void complete(ResourceManager manager, CallbackInfo ci, @Share("reload") LocalRef<ReloadCoordinator> reload) {
+        if (reload.get() != null) reload.get().complete();
+    }
 
     @Redirect(method = "onResourceManagerReload", at = @At(value = "INVOKE", ordinal = 0, remap = false,
             target = "Ljava/util/List;add(Ljava/lang/Object;)Z"))
     boolean onReload$addFallbacks(List<String> list, Object enUsCode) {
-        Lists.reverse(ClientConfig.fallbacks).stream()
-                .filter(code -> Objects.nonNull(getLanguage(code)))
-                .forEach(list::add);
+        var profile = new LanguageProfile(getSelected(), ClientConfig.fallbacks);
+        list.addAll(profile.loadFallbacks(code -> Language.DEFAULT.equals(code) || languages.containsKey(code)));
+        if (Language.DEFAULT.equals(getSelected())) list.add(Language.DEFAULT);
         return true;
     }
 
     @ModifyExpressionValue(method = "onResourceManagerReload", at = @At(value = "INVOKE", remap = false,
             target = "Ljava/lang/String;equals(Ljava/lang/Object;)Z"))
     boolean onReload$ignoreNoLanguage(boolean original) {
-        return ClientConfig.language.equals(LanguageReload.NO_LANGUAGE);
+        return original || getSelected().equals(LanguageReload.NO_LANGUAGE);
     }
 
     @Inject(method = "onResourceManagerReload", at = @At(value = "INVOKE", ordinal = 0, remap = false,
@@ -66,9 +93,8 @@ abstract class LanguageManagerMixin {
     @Unique
     private static void setSystemLanguage(String lang, Locale locale) {
         LanguageReload.LOGGER.info("Set language to {} (mapped from {})", lang, locale.toLanguageTag());
-        LanguageReload.setLanguage(lang, new LinkedList<>() {{
-            if (!lang.equals(Language.DEFAULT))
-                add(Language.DEFAULT);
-        }});
+        var fallbacks = new LinkedList<String>();
+        if (!lang.equals(Language.DEFAULT)) fallbacks.add(Language.DEFAULT);
+        LanguageReload.selectLanguage(lang, fallbacks);
     }
 }

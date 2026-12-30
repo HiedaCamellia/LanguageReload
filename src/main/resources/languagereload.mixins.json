@@ -2,6 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "org.hiedacamellia.languagereload.core.mixin",
+  "plugin": "org.hiedacamellia.languagereload.core.mixin.OptionalMixins",
   "compatibilityLevel": "JAVA_17",
   "refmap": "languagereload.refmap.json",
   "mixins": [
@@ -18,12 +19,15 @@
     "GameOptionsMixin",
     "KeyboardMixin",
     "LanguageManagerMixin",
-    "LanguageMixin",
+    "SearchManagerMixin",
+    "EmiAliasesMixin",
+    "ReiTextMixin",
+    "JeiNamesMixin",
+    "JeiFilterMixin",
     "LanguageOptionsScreenMixin",
     "RecipeBookWidgetMixin",
     "SignTextAccessor",
     "TextDisplayEntityAccessor",
-    "TranslatableTextContentMixin",
     "TranslationStorageMixin"
   ],
   "injectors": {

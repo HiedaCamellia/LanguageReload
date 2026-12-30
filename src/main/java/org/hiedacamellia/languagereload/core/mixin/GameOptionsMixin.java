@@ -57,12 +57,11 @@ abstract class GameOptionsMixin {
             ClientConfig.PREVIOUS_LANGUAGE.set(ClientConfig.language);
             ClientConfig.PREVIOUS_FALLBACKS.set(ClientConfig.fallbacks);
             ClientConfig.LANGUAGE.set(language);
-            ClientConfig.FALLBACKS.set(new LinkedList<>());
-            if (!language.equals(Language.DEFAULT)) {
-                var a = ClientConfig.fallbacks;
-                a.add(Language.DEFAULT);
-                ClientConfig.FALLBACKS.set(a);
+            var defaults = new LinkedList<String>();
+            if (!language.equals(Language.DEFAULT) && !language.equals(LanguageReload.NO_LANGUAGE)) {
+                defaults.add(Language.DEFAULT);
             }
+            ClientConfig.FALLBACKS.set(defaults);
             ClientConfig.SPEC.save();
             ClientConfig.load();
         }

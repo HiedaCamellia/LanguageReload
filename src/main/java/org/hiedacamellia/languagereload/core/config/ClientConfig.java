@@ -20,10 +20,10 @@ public class ClientConfig {
             .define("multilingualItemSearch", true);
 
     public static final ForgeConfigSpec.ConfigValue<List<String>> FALLBACKS = BUILDER
-            .define("fallbacks", new ArrayList<>());
+            .define("fallbacks", new ArrayList<String>(), ClientConfig::isLanguageList);
 
     public static final ForgeConfigSpec.ConfigValue<List<String>> PREVIOUS_FALLBACKS = BUILDER
-            .define("previousFallbacks", new ArrayList<>());
+            .define("previousFallbacks", new ArrayList<String>(), ClientConfig::isLanguageList);
 
     public static final ForgeConfigSpec.ConfigValue<String> LANGUAGE = BUILDER
             .define("language", "");
@@ -31,6 +31,10 @@ public class ClientConfig {
     public static final ForgeConfigSpec.ConfigValue<String> PREVIOUS_LANGUAGE = BUILDER
             .define("previousLanguage", "");
 
+    // Config reloads can see both the UI's LinkedList and TOML's own list implementation.
+    private static boolean isLanguageList(Object value) {
+        return value instanceof List<?> list && list.stream().allMatch(String.class::isInstance);
+    }
     public static boolean multilingualItemSearch = false;
     public static LinkedList<String> fallbacks = new LinkedList<>();
     public static LinkedList<String> previousFallbacks = new LinkedList<>();
@@ -39,7 +43,7 @@ public class ClientConfig {
 
     @SubscribeEvent
     public static void onLoad(final ModConfigEvent event){
-        load();
+        if (event.getConfig().getSpec() == SPEC && !(event instanceof ModConfigEvent.Unloading)) load();
     }
 
     public static void load(){

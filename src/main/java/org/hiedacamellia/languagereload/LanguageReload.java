@@ -37,6 +37,9 @@ public class LanguageReload {
         // Reload language manager
         client.getLanguageManager().onResourceManagerReload(client.getResourceManager());
 
+        // A normal pack reload refreshes SearchRegistry separately. Quick switches bypass it.
+        client.getSearchTreeManager().onResourceManagerReload(client.getResourceManager());
+
         // Update window title and chat
         client.updateTitle();
         client.gui.getChat().rescaleChat();
@@ -72,14 +75,18 @@ public class LanguageReload {
     }
 
     public static void setLanguage(String language, LinkedList<String> fallbacks) {
+        if (selectLanguage(language, fallbacks)) reloadLanguages();
+    }
+
+    public static boolean selectLanguage(String language, LinkedList<String> fallbacks) {
         var client = Minecraft.getInstance();
         var languageManager = client.getLanguageManager();
-        if(!ClientConfig.SPEC.isLoaded())return;
+        if (!ClientConfig.SPEC.isLoaded()) return false;
 
 
         var languageIsSame = languageManager.getSelected().equals(language);
         var fallbacksAreSame = ClientConfig.fallbacks.equals(fallbacks);
-        if (languageIsSame && fallbacksAreSame) return;
+        if (languageIsSame && fallbacksAreSame) return false;
 
         ClientConfig.PREVIOUS_LANGUAGE.set(languageManager.getSelected());
         ClientConfig.PREVIOUS_FALLBACKS.set(ClientConfig.fallbacks);
@@ -91,6 +98,6 @@ public class LanguageReload {
         client.options.languageCode = language;
         client.options.save();
         ClientConfig.load();
-        reloadLanguages();
+        return true;
     }
 }
