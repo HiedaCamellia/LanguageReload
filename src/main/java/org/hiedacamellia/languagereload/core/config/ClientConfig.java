@@ -1,17 +1,14 @@
 package org.hiedacamellia.languagereload.core.config;
 
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import org.hiedacamellia.languagereload.LanguageReload;
 
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 
 
-@EventBusSubscriber(modid = LanguageReload.MODID,bus = EventBusSubscriber.Bus.MOD)
 public class ClientConfig {
 
     public static ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
@@ -20,10 +17,10 @@ public class ClientConfig {
             .define("multilingualItemSearch", true);
 
     public static final ModConfigSpec.ConfigValue<List<String>> FALLBACKS = BUILDER
-            .define("fallbacks", new ArrayList<>());
+            .define("fallbacks", new ArrayList<String>(), ClientConfig::isLanguageList);
 
     public static final ModConfigSpec.ConfigValue<List<String>> PREVIOUS_FALLBACKS = BUILDER
-            .define("previousFallbacks", new ArrayList<>());
+            .define("previousFallbacks", new ArrayList<String>(), ClientConfig::isLanguageList);
 
     public static final ModConfigSpec.ConfigValue<String> LANGUAGE = BUILDER
             .define("language", "");
@@ -31,6 +28,10 @@ public class ClientConfig {
     public static final ModConfigSpec.ConfigValue<String> PREVIOUS_LANGUAGE = BUILDER
             .define("previousLanguage", "");
 
+    // Config reloads can see both the UI's LinkedList and TOML's own list implementation.
+    private static boolean isLanguageList(Object value) {
+        return value instanceof List<?> list && list.stream().allMatch(String.class::isInstance);
+    }
     public static boolean multilingualItemSearch = false;
     public static LinkedList<String> fallbacks = new LinkedList<>();
     public static LinkedList<String> previousFallbacks = new LinkedList<>();
@@ -39,7 +40,7 @@ public class ClientConfig {
 
     @SubscribeEvent
     public static void onLoad(final ModConfigEvent event){
-        load();
+        if (event.getConfig().getSpec() == SPEC && !(event instanceof ModConfigEvent.Unloading)) load();
     }
 
     public static void load(){

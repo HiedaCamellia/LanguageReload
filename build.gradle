@@ -8,7 +8,14 @@ version = mod_version
 group = mod_group_id
 
 repositories {
+    maven { url = 'https://maven.terraformersmc.com/releases'; content { includeGroup 'dev.emi' } }
+    maven { url = 'https://maven.shedaniel.me'; content { includeGroup 'me.shedaniel'; includeGroup 'me.shedaniel.cloth' } }
+    maven { url = 'https://maven.architectury.dev'; content { includeGroup 'dev.architectury' } }
     mavenLocal()
+    maven {
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
 }
 
 base {
@@ -16,6 +23,25 @@ base {
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def headlessSmoke = providers.gradleProperty("headlessSmoke").isPresent()
+if (headlessSmoke) {
+    sourceSets.main.java.srcDir 'src/headless/java'
+    sourceSets.main.resources.srcDir 'src/headless/resources'
+    tasks.named('jar') { exclude '**/headless/**', '**/ClientSearchTest.class', '**/*SearchTest*.class', '*headless.mixins.json' }
+    tasks.matching { it.name == 'runClient' }.configureEach {
+        doFirst {
+            def config = layout.buildDirectory.file('headless-client/config/fml.toml').get().asFile
+            config.parentFile.mkdirs()
+            config.text = 'earlyWindowControl = false\n'
+        }
+    }
+}
+def searchSmoke = providers.gradleProperty("searchSmoke").isPresent()
+if (searchSmoke) {
+    sourceSets.main.java.srcDir 'src/smoke/java'
+    tasks.named('jar') { exclude '**/SearchSmoke.class' }
+}
 
 neoForge {
     // Specify the version of NeoForge to use.
@@ -37,6 +63,14 @@ neoForge {
     runs {
         client {
             client()
+            if (headlessSmoke) {
+                gameDirectory = layout.buildDirectory.dir('headless-client')
+                if (providers.gradleProperty('jeiVersion').isPresent()) systemProperty 'languagereload.expectJei', 'true'
+                if (project.hasProperty('emiSmoke')) systemProperty 'languagereload.expectEmi', 'true'
+                if (project.hasProperty('reiSmoke')) systemProperty 'languagereload.expectRei', 'true'
+                programArguments.addAll '--mixin', 'languagereload-headless.mixins.json'
+            }
+            if (searchSmoke) gameDirectory = layout.buildDirectory.dir('smoke-client')
 
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
@@ -97,7 +131,29 @@ neoForge {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 
+neoForge.addModdingDependenciesTo(sourceSets.test)
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
 dependencies {
+    def emi = 'dev.emi:emi-neoforge:1.1.24+1.21.1'
+    def rei = 'me.shedaniel:RoughlyEnoughItems-neoforge:16.0.799'
+    compileOnly(emi) { transitive = false }
+    compileOnly(rei) { transitive = false }
+    if (headlessSmoke) compileOnly('me.shedaniel.cloth:cloth-config-neoforge:15.0.130') { transitive = false }
+    if (project.hasProperty('emiSmoke')) runtimeOnly(emi) { transitive = false }
+    if (project.hasProperty('reiSmoke')) {
+        runtimeOnly(rei) { transitive = false }
+        runtimeOnly('me.shedaniel.cloth:cloth-config-neoforge:15.0.130') { transitive = false }
+        runtimeOnly('dev.architectury:architectury-neoforge:13.0.6') { transitive = false }
+    }
+    compileOnly('mezz.jei:jei-1.21.1-neoforge:19.22.1.316') { transitive = false }
+    if (providers.gradleProperty('jeiVersion').isPresent()) {
+        runtimeOnly("mezz.jei:jei-1.21.1-neoforge:${project.jeiVersion}") { transitive = false }
+    }
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.3'
     // Example mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"

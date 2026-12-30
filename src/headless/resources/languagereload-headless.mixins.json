@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.hiedacamellia.languagereload.headless",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["MainMixin", "NoKeyboardMixin", "EmiModNameMixin", "EmiScreenMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -30,6 +30,7 @@ public class LanguageReload {
     public static final String NO_LANGUAGE = "*";
 
     public LanguageReload(IEventBus modEventBus, ModContainer modContainer) {
+        modEventBus.register(ClientConfig.class);
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         if(FMLLoader.getDist().isClient())
             modContainer.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
@@ -76,14 +77,19 @@ public class LanguageReload {
     }
 
     public static void setLanguage(String language, LinkedList<String> fallbacks) {
+        if (selectLanguage(language, fallbacks)) reloadLanguages();
+    }
+
+    // The first-run locale is selected inside an existing reload. Avoid a second nested reload.
+    public static boolean selectLanguage(String language, LinkedList<String> fallbacks) {
         var client = Minecraft.getInstance();
         var languageManager = client.getLanguageManager();
-        if(!ClientConfig.SPEC.isLoaded())return;
+        if (!ClientConfig.SPEC.isLoaded()) return false;
 
 
         var languageIsSame = languageManager.getSelected().equals(language);
         var fallbacksAreSame = ClientConfig.fallbacks.equals(fallbacks);
-        if (languageIsSame && fallbacksAreSame) return;
+        if (languageIsSame && fallbacksAreSame) return false;
 
         ClientConfig.PREVIOUS_LANGUAGE.set(languageManager.getSelected());
         ClientConfig.PREVIOUS_FALLBACKS.set(ClientConfig.fallbacks);
@@ -96,6 +102,6 @@ public class LanguageReload {
         client.options.save();
         ClientConfig.load();
 
-        reloadLanguages();
+        return true;
     }
 }
