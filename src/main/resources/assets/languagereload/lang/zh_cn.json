@@ -1,4 +1,5 @@
 {
+  "key.debug.reloadLanguages": "重新加载语言",
   "language.default.tooltip": "这是Minecraft的默认语言",
 
   "options.languagereload.title": "Language Reload 选项",

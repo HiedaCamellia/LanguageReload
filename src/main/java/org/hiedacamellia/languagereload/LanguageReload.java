@@ -30,9 +30,18 @@ public class LanguageReload {
     public static final String NO_LANGUAGE = "*";
 
     public LanguageReload(IEventBus modEventBus, ModContainer modContainer) {
+        modEventBus.register(ClientConfig.class);
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
-        if(FMLLoader.getDist().isClient())
+        if(FMLLoader.getCurrent().getDist().isClient())
             modContainer.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+    }
+
+    public static LinkedList<String> getLanguages() {
+        var result = new LinkedList<String>();
+        var primary = Minecraft.getInstance().getLanguageManager().getSelected();
+        if (!NO_LANGUAGE.equals(primary)) result.add(primary);
+        result.addAll(ClientConfig.fallbacks);
+        return result;
     }
 
     public static void reloadLanguages() {
@@ -43,12 +52,12 @@ public class LanguageReload {
 
         // Update window title and chat
         client.updateTitle();
-        client.gui.getChat().rescaleChat();
+        client.gui.hud.getChat().rescaleChat();
 
         // Update book and advancements screens
-        if (client.screen instanceof BookViewScreen bookScreen) {
+        if (client.gui.screen() instanceof BookViewScreen bookScreen) {
             ((BookScreenAccessor) bookScreen).languagereload_setCachedPageIndex(-1);
-        } else if (client.screen instanceof AdvancementsScreen advancementsScreen) {
+        } else if (client.gui.screen() instanceof AdvancementsScreen advancementsScreen) {
             ((IAdvancementsScreen) advancementsScreen).languagereload_recreateWidgets();
         }
 
@@ -61,8 +70,8 @@ public class LanguageReload {
                 if (chunk == null) continue;
                 for (var blockEntity : chunk.getBlockEntities().values()) {
                     if (!(blockEntity instanceof SignBlockEntity sign)) continue;
-                    ((SignTextAccessor) sign.getFrontText()).languagereload_setOrderedMessages(null);
-                    ((SignTextAccessor) sign.getBackText()).languagereload_setOrderedMessages(null);
+                    ((SignTextAccessor) sign.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT)).languagereload_setOrderedMessages(null);
+                    ((SignTextAccessor) sign.getText(net.minecraft.world.level.block.entity.SignTextSlot.BACK)).languagereload_setOrderedMessages(null);
                 }
             }
 
@@ -76,14 +85,19 @@ public class LanguageReload {
     }
 
     public static void setLanguage(String language, LinkedList<String> fallbacks) {
+        if (selectLanguage(language, fallbacks)) reloadLanguages();
+    }
+
+    // The first-run locale is selected inside an existing reload. Avoid a second nested reload.
+    public static boolean selectLanguage(String language, LinkedList<String> fallbacks) {
         var client = Minecraft.getInstance();
         var languageManager = client.getLanguageManager();
-        if(!ClientConfig.SPEC.isLoaded())return;
+        if (!ClientConfig.SPEC.isLoaded()) return false;
 
 
         var languageIsSame = languageManager.getSelected().equals(language);
         var fallbacksAreSame = ClientConfig.fallbacks.equals(fallbacks);
-        if (languageIsSame && fallbacksAreSame) return;
+        if (languageIsSame && fallbacksAreSame) return false;
 
         ClientConfig.PREVIOUS_LANGUAGE.set(languageManager.getSelected());
         ClientConfig.PREVIOUS_FALLBACKS.set(ClientConfig.fallbacks);
@@ -96,6 +110,6 @@ public class LanguageReload {
         client.options.save();
         ClientConfig.load();
 
-        reloadLanguages();
+        return true;
     }
 }

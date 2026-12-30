@@ -1,4 +1,5 @@
 {
+  "key.debug.reloadLanguages": "Перезагрузить языки",
   "language.default.tooltip": "Стандартный язык Minecraft",
 
   "options.languagereload.title": "Настройки Language Reload",
