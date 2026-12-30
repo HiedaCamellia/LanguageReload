@@ -39,7 +39,7 @@ abstract class GameOptionsMixin {
 
     @Inject(method = "dataFix", at = @At("RETURN"))
     void onUpdate(CompoundTag nbt, CallbackInfoReturnable<CompoundTag> cir) {
-        var lang = cir.getReturnValue().getString("lang");
+        var lang = cir.getReturnValue().getStringOr("lang", "");
         if (lang.isEmpty()) {
             LanguageReload.shouldSetSystemLanguage = true;
         } else checkConfigLanguage(lang);
@@ -57,12 +57,8 @@ abstract class GameOptionsMixin {
             ClientConfig.PREVIOUS_LANGUAGE.set(ClientConfig.language);
             ClientConfig.PREVIOUS_FALLBACKS.set(ClientConfig.fallbacks);
             ClientConfig.LANGUAGE.set(language);
-            ClientConfig.FALLBACKS.set(new LinkedList<>());
-            if (!language.equals(Language.DEFAULT)) {
-                var a = ClientConfig.fallbacks;
-                a.add(Language.DEFAULT);
-                ClientConfig.FALLBACKS.set(a);
-            }
+            ClientConfig.FALLBACKS.set(language.equals(Language.DEFAULT) || language.equals(LanguageReload.NO_LANGUAGE)
+                    ? java.util.List.of() : java.util.List.of(Language.DEFAULT));
             ClientConfig.SPEC.save();
             ClientConfig.load();
         }

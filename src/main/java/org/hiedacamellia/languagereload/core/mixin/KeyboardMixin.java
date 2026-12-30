@@ -1,22 +1,20 @@
 package org.hiedacamellia.languagereload.core.mixin;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import org.hiedacamellia.languagereload.core.access.LanguageShortcut;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import org.hiedacamellia.languagereload.core.event.ScreenShortcuts;
 import net.minecraft.client.resources.language.LanguageInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import org.hiedacamellia.languagereload.LanguageReload;
 import org.hiedacamellia.languagereload.core.config.ClientConfig;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
@@ -24,24 +22,24 @@ import java.util.LinkedList;
 import java.util.Objects;
 
 @Mixin(KeyboardHandler.class)
-public abstract class KeyboardMixin {
+public abstract class KeyboardMixin implements LanguageShortcut {
     @Shadow @Final private Minecraft minecraft;
 
     @Shadow
     protected abstract void debugFeedbackTranslated(String key, Object... args);
 
     @Shadow
-    protected abstract void debugWarningTranslated(String key, Object... args);
+    protected abstract void debugWarningComponent(Component message);
 
-    @Unique
-    private void processLanguageReloadKeys() {
-        if (Screen.hasShiftDown()) {
+    @Override
+    public void languagereload$processShortcut(boolean shift) {
+        if (shift) {
             var languageManager = minecraft.getLanguageManager();
 
             var language = languageManager.getLanguage(ClientConfig.previousLanguage);
             var noLanguage = ClientConfig.previousLanguage.equals(LanguageReload.NO_LANGUAGE);
             if (language == null && !noLanguage) {
-                debugWarningTranslated("debug.reload_languages.switch.failure");
+                debugWarningComponent(Component.translatable("debug.reload_languages.switch.failure"));
             } else {
                 LanguageReload.setLanguage(ClientConfig.previousLanguage, (LinkedList<String>) ClientConfig.previousFallbacks);
                 var languages = new ArrayList<Component>() {{
@@ -63,38 +61,11 @@ public abstract class KeyboardMixin {
         }
     }
 
-    @Inject(method = "handleDebugKeys", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/components/ChatComponent;addMessage(Lnet/minecraft/network/chat/Component;)V",
-            ordinal = 6, shift = At.Shift.AFTER))
-    private void onProcessF3$addHelp(int key, CallbackInfoReturnable<Boolean> cir) {
-        minecraft.gui.getChat().addMessage(Component.translatable("debug.reload_languages.help"));
-    }
-
     @Inject(method = "handleDebugKeys", at = @At("RETURN"), cancellable = true)
-    private void onProcessF3(int key, CallbackInfoReturnable<Boolean> cir) {
-        if (key == GLFW.GLFW_KEY_J) {
-            processLanguageReloadKeys();
+    private void onProcessF3(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        if (ScreenShortcuts.RELOAD.matches(event)) {
+            languagereload$processShortcut(event.hasShiftDown());
             cir.setReturnValue(true);
-        }
-    }
-
-    @Inject(method = "keyPress", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/screens/Screen;wrapScreenError(Ljava/lang/Runnable;Ljava/lang/String;Ljava/lang/String;)V"),
-            cancellable = true)
-    private void onOnKey(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) {
-        if (InputConstants.isKeyDown(window, GLFW.GLFW_KEY_F3) && key == GLFW.GLFW_KEY_J) {
-            if (action != 0)
-                processLanguageReloadKeys();
-            ci.cancel();
-        }
-    }
-
-    @Inject(method = "charTyped", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/screens/Screen;wrapScreenError(Ljava/lang/Runnable;Ljava/lang/String;Ljava/lang/String;)V",
-            ordinal = 0), cancellable = true)
-    private void onOnChar(long window, int codePoint, int modifiers, CallbackInfo ci) {
-        if (InputConstants.isKeyDown(window, GLFW.GLFW_KEY_F3) && InputConstants.isKeyDown(window, GLFW.GLFW_KEY_J)) {
-            ci.cancel();
         }
     }
 }

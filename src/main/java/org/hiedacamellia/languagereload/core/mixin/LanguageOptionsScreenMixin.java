@@ -1,56 +1,69 @@
+// Adapted from Jerozgen/LanguageReload 3bb5787 (MIT, see LICENSE-Jerozgen).
 package org.hiedacamellia.languagereload.core.mixin;
 
+import org.hiedacamellia.languagereload.LanguageReload;
+import org.hiedacamellia.languagereload.core.access.ILanguageOptionsScreen;
+import org.hiedacamellia.languagereload.client.gui.LanguageEntry;
+import org.hiedacamellia.languagereload.client.gui.LanguageList;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.ComponentPath;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.LinearLayout;
-import net.minecraft.network.chat.Component;
-import org.hiedacamellia.languagereload.LanguageReload;
-import org.hiedacamellia.languagereload.client.gui.LanguageEntry;
-import org.hiedacamellia.languagereload.client.gui.LanguageListWidget;
-import net.minecraft.client.Options;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.resources.language.LanguageManager;
-import org.hiedacamellia.languagereload.core.access.ILanguageOptionsScreen;
-import org.hiedacamellia.languagereload.core.config.ClientConfig;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.*;
-import java.util.stream.Stream;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 
 @Mixin(LanguageSelectScreen.class)
 public abstract class LanguageOptionsScreenMixin extends OptionsSubScreen implements ILanguageOptionsScreen {
-    @Unique private LanguageListWidget availableLanguageList;
-    @Unique private LanguageListWidget selectedLanguageList;
-    @Unique private EditBox searchBox;
+    @Unique private LanguageList availableLanguageList;
+    @Unique private LanguageList selectedLanguageList;
+    @Unique private EditBox search;
     @Unique private final LinkedList<String> selectedLanguages = new LinkedList<>();
     @Unique private final Map<String, LanguageEntry> languageEntries = new LinkedHashMap<>();
 
+    @Shadow @Final private static Component SEARCH_HINT;
+    @Shadow private LanguageSelectScreen.LanguageSelectionList languageSelectionList;
 
     @Inject(method = "<init>", at = @At("TAIL"))
-    void onConstructed(Screen parent, Options options, LanguageManager languageManager, CallbackInfo ci) {
-        var currentLangCode = languageManager.getSelected();
-        if (!currentLangCode.equals(LanguageReload.NO_LANGUAGE))
-            selectedLanguages.add(currentLangCode);
-        selectedLanguages.addAll(ClientConfig.fallbacks);
-        languageManager.getLanguages().forEach((code, language) ->
-                languageEntries.put(code, new LanguageEntry(this::refresh, code, language, selectedLanguages)));
+    void onConstructed(Screen lastScreen, Options options, LanguageManager languageManager, CallbackInfo ci) {
+        selectedLanguages.addAll(LanguageReload.getLanguages());
+
+        var languages = languageManager.getLanguages();
+        if (languages.isEmpty()) {
+            var defaultLanguage = LanguageManagerAccessor.languagereload_getDefaultLanguage();
+            languageEntries.put(Language.DEFAULT, new LanguageEntry(this::refresh, Language.DEFAULT, defaultLanguage, selectedLanguages));
+        } else {
+            languages.forEach((code, language) -> languageEntries.put(code, new LanguageEntry(this::refresh, code, language, selectedLanguages)));
+        }
 
         layout.setHeaderHeight(48);
         layout.setFooterHeight(53);
     }
 
     @Inject(method = "addContents", at = @At("HEAD"), cancellable = true)
-    void onInitBody(CallbackInfo ci) {
+    void onAddContents(CallbackInfo ci) {
+        languageSelectionList = LanguageSelectionListAccessor.languagereload_init(it(), minecraft);
+
         var listWidth = Math.min(width / 2 - 4, 200);
-        availableLanguageList = new LanguageListWidget(minecraft, it(), listWidth, height, Component.translatable("pack.available.title"));
-        selectedLanguageList = new LanguageListWidget(minecraft, it(), listWidth, height, Component.translatable("pack.selected.title"));
+        availableLanguageList = new LanguageList(minecraft, it(), listWidth, height, Component.translatable("pack.available.title"));
+        selectedLanguageList = new LanguageList(minecraft, it(), listWidth, height, Component.translatable("pack.selected.title"));
         availableLanguageList.setX(width / 2 - 4 - listWidth);
         selectedLanguageList.setX(width / 2 + 4);
         layout.addToContents(availableLanguageList);
@@ -61,8 +74,8 @@ public abstract class LanguageOptionsScreenMixin extends OptionsSubScreen implem
     }
 
     @Override
-    protected void addTitle() {
-        searchBox = new EditBox(minecraft.font, width / 2 - 100, 22, 200, 20, searchBox, Component.empty()) {
+    public void addTitle() {
+        search = new EditBox(font, width / 2 - 100, 22, 200, 20, search, Component.empty()) {
             @Override
             public void setFocused(boolean focused) {
                 if (!isFocused() && focused) {
@@ -71,16 +84,17 @@ public abstract class LanguageOptionsScreenMixin extends OptionsSubScreen implem
                 } else super.setFocused(focused);
             }
         };
-        searchBox.setResponder(__ -> refresh());
+        search.setHint(SEARCH_HINT);
+        search.setResponder(__ -> refresh());
 
         var header = layout.addToHeader(LinearLayout.vertical().spacing(5));
         header.defaultCellSetting().alignHorizontallyCenter();
-        header.addChild(new StringWidget(title, minecraft.font));
-        header.addChild(searchBox);
+        header.addChild(new StringWidget(title, font));
+        header.addChild(search);
     }
 
     @Inject(method = "repositionElements", at = @At("HEAD"), cancellable = true)
-    protected void onInitTabNavigation(CallbackInfo ci) {
+    protected void onRepositionElements(CallbackInfo ci) {
         super.repositionElements();
 
         var listWidth = Math.min(width / 2 - 4, 200);
@@ -88,8 +102,8 @@ public abstract class LanguageOptionsScreenMixin extends OptionsSubScreen implem
         selectedLanguageList.updateSize(listWidth, layout);
         availableLanguageList.setX(width / 2 - 4 - listWidth);
         selectedLanguageList.setX(width / 2 + 4);
-        availableLanguageList.updateScroll();
-        selectedLanguageList.updateScroll();
+        availableLanguageList.refreshScrollAmount();
+        selectedLanguageList.refreshScrollAmount();
 
         ci.cancel();
     }
@@ -113,45 +127,25 @@ public abstract class LanguageOptionsScreenMixin extends OptionsSubScreen implem
 
     @Unique
     private void refresh() {
-        refreshList(selectedLanguageList, selectedLanguages.stream().map(languageEntries::get).filter(Objects::nonNull));
-        refreshList(availableLanguageList, languageEntries.values().stream()
+        selectedLanguageList.set(selectedLanguages.stream().map(languageEntries::get).filter(Objects::nonNull));
+        availableLanguageList.set(languageEntries.values().stream()
                 .filter(entry -> {
                     if (selectedLanguageList.children().contains(entry)) return false;
-                    var query = searchBox.getValue().toLowerCase(Locale.ROOT);
+                    var query = search.getValue().toLowerCase(Locale.ROOT);
                     var langCode = entry.getCode().toLowerCase(Locale.ROOT);
                     var langName = entry.getLanguage().toComponent().getString().toLowerCase(Locale.ROOT);
                     return langCode.contains(query) || langName.contains(query);
                 }));
     }
 
-    @Unique
-    private void refreshList(LanguageListWidget list, Stream<? extends LanguageEntry> entries) {
-        var selectedEntry = list.getSelected();
-        list.setSelected(null);
-        list.children().clear();
-        entries.forEach(entry -> {
-            list.children().add(entry);
-            entry.setParent(list);
-            if (entry == selectedEntry) {
-                list.setSelected(entry);
-            }
-        });
-        list.updateScroll();
-    }
-
     @Override
-    protected void setInitialFocus() {
+    public void setInitialFocus() {
         focusSearch();
     }
 
     @Unique
     private void focusSearch() {
-        changeFocus(ComponentPath.path(searchBox, this));
-    }
-
-    @Override
-    public void languagereload_focusList(LanguageListWidget list) {
-        changeFocus(ComponentPath.path(list, this));
+        changeFocus(ComponentPath.path(search, this));
     }
 
     @Override
@@ -164,7 +158,7 @@ public abstract class LanguageOptionsScreenMixin extends OptionsSubScreen implem
         return (LanguageSelectScreen) (Object) this;
     }
 
-    LanguageOptionsScreenMixin(Screen parent, Options options, Component title) {
-        super(parent, options, title);
+    LanguageOptionsScreenMixin(Screen lastScreen, Options options, Component title) {
+        super(lastScreen, options, title);
     }
 }
